@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Meta tags PWA para instalar en pantalla de inicio de celular -->
+    <meta name="theme-color" content="#1E1E1E">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ARMENTA POS">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="description" content="POS y Control de Taller para Joyería y Relojería ARMENTA">
+
+    <title>ARMENTA — Joyería y Relojería POS</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- QRCode.js (Generador de Código QR) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- html5-qrcode (Escáner con cámara) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        ivory: '#FAF8F4',
+                        charcoal: '#1E1E1E',
+                        gold: {
+                            DEFAULT: '#B8860B',
+                            light: '#D4AF37',
+                            soft: '#F5EFE0',
+                            dark: '#8C6200'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #FAF8F4;
+            color: #1E1E1E;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Safe area for notched phones */
+        .pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+
+        /* Print Styles for Ticket */
+        @media print {
+            body * { visibility: hidden; }
+            #print-ticket-content, #print-ticket-content * { visibility: visible; }
+            #print-ticket-content {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 80mm;
+                padding: 12px;
+                background: #ffffff;
+                color: #000000;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24">
+
+    <!-- ==================== HEADER SUPERIOR ==================== -->
+    <header class="bg-charcoal text-white sticky top-0 z-30 shadow-md">
+        <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5" onclick="navigateTo('home')">
+                <div class="w-9 h-9 rounded-full bg-gradient-to-br from-gold-light to-gold flex items-center justify-center text-charcoal shadow-sm shrink-0">
+                    <i class="ph-fill ph-diamond text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-serif text-lg tracking-wide leading-tight text-gold-light">ARMENTA</h1>
+                    <p class="text-[10px] tracking-widest uppercase text-gray-300 leading-none">Joyería y Relojería</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="downloadPOS()" title="Descargar app armenta_pos.html" class="bg-white/10 hover:bg-white/20 text-gold-light border border-gold-light/30 px-2.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition shadow-sm">
+                    <i class="ph ph-download-simple text-sm"></i> <span class="hidden sm:inline">Descargar POS</span>
+                </button>
+                <button onclick="openNewJobModal()" class="bg-gold hover:bg-gold-dark text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition shadow-sm">
+                    <i class="ph ph-plus text-sm font-bold"></i> Nuevo
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+    <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-4">
+
+        <!-- ========== VISTA 1: INICIO / RESUMEN ========== -->
+        <section id="view-home" class="view-section fade-in space-y-4">
+            <!-- Greeting Banner -->
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-gray-500 font-medium" id="home-date-label"></p>
+                    <h2 class="font-serif text-xl font-bold text-charcoal">Panel Principal</h2>
+                </div>
+                <span class="text-[11px] bg-gold-soft text-gold-dark px-2.5 py-1 rounded-full font-semibold border border-gold/20">
+                    <i class="ph-fill ph-check-circle"></i> Local activo
+                </span>
+            </div>
+
+            <!-- 4 Métricas rápidas del día -->
+            <div class="grid grid-cols-2 gap-3">
+                <div onclick="navigateTo('jobs'); setJobFilter('status', 'Todos')" class="bg-white rounded-2xl p-4 border border-gray-200/80 shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-medium text-gray-500">Trabajos activos</span>
+                        <i class="ph ph-briefcase text-lg text-charcoal"></i>
+                    </div>
+                    <p id="kpi-active" class="text-2xl font-bold text-charcoal">0</p>
+                    <p class="text-[11px] text-gray-400 mt-0.5">Sin entregar</p>
+                </div>
+
+                <div onclick="navigateTo('jobs'); setJobFilter('status', 'Listo')" class="bg-gold-soft rounded-2xl p-4 border border-gold/30 shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-semibold text-gold-dark">Listos p/ entrega</span>
+                        <i class="ph-fill ph-bell-ringing text-lg text-gold-dark"></i>
+                    </div>
+                    <p id="kpi-ready" class="text-2xl font-bold text-gold-dark">0</p>
+                    <p class="text-[11px] text-gold-dark/70 mt-0.5">Avisar al cliente</p>
+                </div>
+
+                <div onclick="navigateTo('pos')" class="bg-charcoal text-white rounded-2xl p-4 shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-medium text-gray-300">Ventas de hoy</span>
+                        <i class="ph ph-currency-dollar text-lg text-gold-light"></i>
+                    </div>
+                    <p id="kpi-sales-today" class="text-2xl font-bold text-gold-light">$0</p>
+                    <p class="text-[11px] text-gray-400 mt-0.5">Mostrador + anticipos</p>
+                </div>
+
+                <div onclick="navigateTo('jobs'); setJobFilter('status', 'En taller')" class="bg-white rounded-2xl p-4 border border-gray-200/80 shadow-sm active:scale-[0.98] transition cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-medium text-gray-500">En taller</span>
+                        <i class="ph ph-wrench text-lg text-blue-600"></i>
+                    </div>
+                    <p id="kpi-workshop" class="text-2xl font-bold text-charcoal">0</p>
+                    <p class="text-[11px] text-gray-400 mt-0.5">Con joyero/relojero</p>
+                </div>
+            </div>
+
+            <!-- Botones Grandes de Acción Rápida -->
+            <div class="grid grid-cols-1 gap-3 pt-1">
+                <button onclick="navigateTo('scan')" class="w-full bg-charcoal hover:bg-black text-white rounded-2xl p-4 shadow-md flex items-center justify-between active:scale-[0.99] transition">
+                    <div class="flex items-center gap-3.5 text-left">
+                        <div class="w-12 h-12 rounded-xl bg-gold-light/20 text-gold-light flex items-center justify-center">
+                            <i class="ph ph-barcode text-3xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-base text-gold-light">Escanear Código de Barras</p>
+                            <p class="text-xs text-gray-300">Consulta estatus, técnico y saldo al instante</p>
+                        </div>
+                    </div>
+                    <i class="ph ph-caret-right text-xl text-gray-400"></i>
+                </button>
+
+                <button onclick="openNewJobModal()" class="w-full bg-white hover:bg-gold-soft/50 border-2 border-gold/40 text-charcoal rounded-2xl p-4 shadow-sm flex items-center justify-between active:scale-[0.99] transition">
+                    <div class="flex items-center gap-3.5 text-left">
+                        <div class="w-12 h-12 rounded-xl bg-gold text-white flex items-center justify-center shadow-sm">
+                            <i class="ph ph-plus-circle text-3xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-base text-charcoal">Nuevo Trabajo</p>
+                            <p class="text-xs text-gray-500">Recibir Joyería o Relojería y generar código</p>
+                        </div>
+                    </div>
+                    <i class="ph ph-caret-right text-xl text-gold-dark"></i>
+                </button>
+
+                <button onclick="goToQuickSale()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl p-4 shadow-md flex items-center justify-between active:scale-[0.99] transition">
+                    <div class="flex items-center gap-3.5 text-left">
+                        <div class="w-12 h-12 rounded-xl bg-white/20 text-white flex items-center justify-center">
+                            <i class="ph ph-shopping-bag text-3xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-base text-white">Registrar Venta (Mostrador)</p>
+                            <p class="text-xs text-emerald-100">Cobra joyería, relojería, pilas o accesorios</p>
+                        </div>
+                    </div>
+                    <i class="ph ph-caret-right text-xl text-emerald-200"></i>
+                </button>
+            </div>
+
+            <!-- Lista corta de próximos trabajos listos o urgentes -->
+            <div class="pt-2 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-serif text-base font-bold text-charcoal">Trabajos Recientes</h3>
+                    <button onclick="navigateTo('jobs')" class="text-xs font-semibold text-gold-dark hover:underline">Ver todos</button>
+                </div>
+                <div id="home-recent-jobs" class="space-y-2.5"></div>
+            </div>
+        </section>
+
+        <!-- ========== VISTA 2: TRABAJOS (JOYERÍA Y RELOJERÍA) ========== -->
+        <section id="view-jobs" class="view-section hidden fade-in space-y-3.5">
+            <div class="flex items-center justify-between">
+                <h2 class="font-serif text-xl font-bold text-charcoal">Control de Trabajos</h2>
+                <button onclick="openNewJobModal()" class="bg-charcoal text-gold-light px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1">
+                    <i class="ph ph-plus"></i> Nuevo
+                </button>
+            </div>
+
+            <!-- Buscador -->
+            <div class="relative">
+                <i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-lg"></i>
+                <input id="jobs-search" type="text" placeholder="Buscar por código (ARM-...), cliente o celular..."
+                    oninput="renderJobs()"
+                    class="w-full bg-white border border-gray-200 rounded-2xl pl-10 pr-4 py-2.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-gold/40 focus:border-gold">
+            </div>
+
+            <!-- Filtro Categoría -->
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                <button data-cat="Todos" onclick="setJobFilter('category', 'Todos')" class="job-cat-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-charcoal text-white shrink-0 transition">Todos</button>
+                <button data-cat="Joyería" onclick="setJobFilter('category', 'Joyería')" class="job-cat-chip px-4 py-1.5 rounded-full text-xs font-medium bg-white border border-gray-200 text-gray-700 shrink-0 flex items-center gap-1 transition"><i class="ph ph-sketch-logo"></i> Joyería</button>
+                <button data-cat="Relojería" onclick="setJobFilter('category', 'Relojería')" class="job-cat-chip px-4 py-1.5 rounded-full text-xs font-medium bg-white border border-gray-200 text-gray-700 shrink-0 flex items-center gap-1 transition"><i class="ph ph-watch"></i> Relojería</button>
+            </div>
+
+            <!-- Filtro Estatus y Técnico -->
+            <div class="grid grid-cols-2 gap-2">
+                <select id="jobs-filter-status" onchange="setJobFilter('status', this.value)" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-gray-700 focus:outline-none focus:border-gold">
+                    <option value="Todos">Estatus: Todos</option>
+                    <option value="Recibido">Recibido</option>
+                    <option value="En taller">En taller</option>
+                    <option value="Listo">Listo</option>
+                    <option value="Entregado">Entregado</option>
+                </select>
+                <select id="jobs-filter-tech" onchange="setJobFilter('tech', this.value)" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-gray-700 focus:outline-none focus:border-gold">
+                    <option value="Todos">Técnico: Todos</option>
+                </select>
+            </div>
+
+            <!-- Lista de trabajos -->
+            <div id="jobs-list" class="space-y-3 pb-4"></div>
+        </section>
+
+        <!-- ========== VISTA 3: ESCÁNER DE CÓDIGO DE BARRAS ========== -->
+        <section id="view-scan" class="view-section hidden fade-in space-y-4">
+            <div class="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-sm space-y-4">
+                <div class="text-center">
+                    <h2 class="font-serif text-xl font-bold text-charcoal">Escáner de Código QR</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">Apunta la cámara al QR del comprobante o escribe el código</p>
+                </div>
+
+                <!-- Ingreso manual / Lector USB -->
+                <div class="flex gap-2">
+                    <div class="relative flex-1">
+                        <i class="ph ph-barcode absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-lg"></i>
+                        <input id="scan-manual-input" type="text" placeholder="Ej. ARM-1001"
+                            onkeydown="if(event.key==='Enter') lookupBarcode(this.value)"
+                            class="w-full bg-ivory border border-gray-300 rounded-2xl pl-10 pr-3 py-3 text-sm font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-gold focus:border-gold">
+                    </div>
+                    <button onclick="lookupBarcode(document.getElementById('scan-manual-input').value)" class="bg-charcoal text-gold-light px-5 rounded-2xl font-semibold text-sm active:scale-95 transition">
+                        Buscar
+                    </button>
+                </div>
+
+                <!-- Contenedor Cámara html5-qrcode -->
+                <div id="qr-reader" class="w-full overflow-hidden rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 min-h-[10px]"></div>
+
+                <div class="flex flex-col gap-2">
+                    <div class="flex gap-2">
+                        <button id="btn-cam-start" onclick="startScanner()" class="flex-1 bg-gold hover:bg-gold-dark text-white font-semibold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                            <i class="ph ph-camera text-lg"></i> Activar Cámara
+                        </button>
+                        <button id="btn-cam-stop" onclick="stopScanner()" class="hidden flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                            <i class="ph ph-stop-circle text-lg"></i> Detener Cámara
+                        </button>
+                    </div>
+                    <!-- Alternativa infalible para iPhone: abrir cámara nativa para tomar foto del QR -->
+                    <label class="w-full bg-charcoal hover:bg-black text-gold-light font-semibold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
+                        <i class="ph ph-aperture text-lg"></i> Tomar Foto del QR (iPhone)
+                        <input id="qr-file-input" type="file" accept="image/*" capture="environment" onchange="scanQRFromFile(this)" class="hidden">
+                    </label>
+                </div>
+
+                <p id="scan-error-msg" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl text-center"></p>
+            </div>
+
+            <!-- Códigos rápidos para probar -->
+            <div class="bg-white rounded-2xl p-4 border border-gray-200/70">
+                <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">Prueba rápida de códigos:</p>
+                <div id="scan-quick-chips" class="flex flex-wrap gap-2"></div>
+            </div>
+        </section>
+
+        <!-- ========== VISTA 4: TALLERES (JOYEROS Y RELOJEROS) ========== -->
+        <section id="view-techs" class="view-section hidden fade-in space-y-4">
+            <div>
+                <h2 class="font-serif text-xl font-bold text-charcoal">Talleres y Técnicos</h2>
+                <p class="text-xs text-gray-500">Controla quién tiene cada pieza de joyería o relojería</p>
+            </div>
+
+            <!-- Formulario agregar técnico -->
+            <form onsubmit="handleAddTech(event)" class="bg-white rounded-3xl p-4 border border-gray-200/80 shadow-sm space-y-3">
+                <p class="text-xs font-bold text-charcoal uppercase tracking-wider">Agregar Joyero / Relojero</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input id="tech-name" type="text" required placeholder="Nombre o taller (Ej. Don Roberto)"
+                        class="border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40">
+                    <input id="tech-phone" type="tel" placeholder="Celular (opcional)"
+                        class="border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40">
+                </div>
+                <div class="flex gap-2">
+                    <select id="tech-category" class="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-gold">
+                        <option value="Joyería">Especialidad: Joyería</option>
+                        <option value="Relojería">Especialidad: Relojería</option>
+                    </select>
+                    <button type="submit" class="bg-charcoal hover:bg-black text-gold-light px-5 rounded-xl text-sm font-semibold transition">
+                        Guardar
+                    </button>
+                </div>
+            </form>
+
+            <!-- Lista de talleres -->
+            <div id="techs-list" class="space-y-3"></div>
+        </section>
+
+        <!-- ========== VISTA 5: POS (VENTAS) Y REPORTES SEMANALES ========== -->
+        <section id="view-pos" class="view-section hidden fade-in space-y-4">
+            <h2 class="font-serif text-xl font-bold text-charcoal">POS y Reportes</h2>
+
+            <!-- Venta Rápida de Mostrador -->
+            <form onsubmit="handleQuickSale(event)" class="bg-white rounded-3xl p-4 border border-gray-200/80 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-bold text-charcoal uppercase tracking-wider">Venta Directa en Mostrador</p>
+                    <span class="text-[11px] text-gold-dark font-semibold">Suma al corte de hoy</span>
+                </div>
+
+                <input id="sale-concept" type="text" required placeholder="Concepto (Ej. Pila Renata, Correa piel, Cadena...)"
+                    class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40">
+
+                <!-- Botones de venta rápida -->
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="fillSale('Pila de reloj', 'Relojería', 120)" class="text-[11px] bg-ivory hover:bg-gold-soft border border-gray-200 px-2.5 py-1 rounded-lg font-medium">+ Pila $120</button>
+                    <button type="button" onclick="fillSale('Ajuste extensible', 'Relojería', 80)" class="text-[11px] bg-ivory hover:bg-gold-soft border border-gray-200 px-2.5 py-1 rounded-lg font-medium">+ Ajuste $80</button>
+                    <button type="button" onclick="fillSale('Limpieza anillo', 'Joyería', 150)" class="text-[11px] bg-ivory hover:bg-gold-soft border border-gray-200 px-2.5 py-1 rounded-lg font-medium">+ Limpieza $150</button>
+                    <button type="button" onclick="fillSale('Estuche regalo', 'Accesorio', 90)" class="text-[11px] bg-ivory hover:bg-gold-soft border border-gray-200 px-2.5 py-1 rounded-lg font-medium">+ Estuche $90</button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <select id="sale-cat" class="border border-gray-200 rounded-xl px-2 py-2.5 text-xs bg-white font-medium">
+                        <option value="Joyería">Joyería</option>
+                        <option value="Relojería">Relojería</option>
+                        <option value="Accesorio">Accesorio</option>
+                    </select>
+                    <input id="sale-amount" type="number" step="0.01" min="1" required placeholder="Monto $"
+                        class="border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-gold/40">
+                    <select id="sale-method" class="border border-gray-200 rounded-xl px-2 py-2.5 text-xs bg-white font-medium">
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Tarjeta">Tarjeta</option>
+                        <option value="Transferencia">Transferencia</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-gold hover:bg-gold-dark text-white font-semibold py-3 rounded-xl text-sm shadow-sm flex items-center justify-center gap-1.5 transition">
+                    <i class="ph ph-check-circle text-lg"></i> Registrar Venta
+                </button>
+            </form>
+
+            <!-- Reporte Semanal -->
+            <div class="bg-charcoal text-white rounded-3xl p-5 shadow-md space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <p class="text-[11px] uppercase tracking-widest text-gray-300">Reporte Semanal (7 días)</p>
+                        <p id="rep-week-total" class="text-3xl font-bold text-gold-light mt-0.5">$0.00</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-1.5">
+                        <button onclick="downloadPOS()" class="bg-gold hover:bg-gold-dark text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                            <i class="ph ph-download-simple text-base"></i> Descargar POS
+                        </button>
+                        <button onclick="exportToCSV()" class="bg-white/15 hover:bg-white/25 text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border border-white/15 transition">
+                            <i class="ph ph-file-csv text-base"></i> Exportar CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Desglose por categoría -->
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="bg-white/10 rounded-2xl p-2.5 text-center border border-white/10">
+                        <p class="text-[10px] text-gray-300">Joyería</p>
+                        <p id="rep-cat-joyeria" class="text-sm font-bold text-gold-light">$0</p>
+                    </div>
+                    <div class="bg-white/10 rounded-2xl p-2.5 text-center border border-white/10">
+                        <p class="text-[10px] text-gray-300">Relojería</p>
+                        <p id="rep-cat-relojeria" class="text-sm font-bold text-gold-light">$0</p>
+                    </div>
+                    <div class="bg-white/10 rounded-2xl p-2.5 text-center border border-white/10">
+                        <p class="text-[10px] text-gray-300">Accesorios</p>
+                        <p id="rep-cat-accesorio" class="text-sm font-bold text-gold-light">$0</p>
+                    </div>
+                </div>
+
+                <!-- Ingresos por día -->
+                <div id="rep-daily-chart" class="space-y-2 pt-1"></div>
+            </div>
+
+            <!-- Listado de ventas del día -->
+            <div class="bg-white rounded-3xl p-4 border border-gray-200/80 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-serif text-base font-bold text-charcoal">Ventas de Hoy</h3>
+                    <span id="pos-today-badge" class="text-xs font-bold bg-gold-soft text-gold-dark px-2.5 py-1 rounded-full">$0.00</span>
+                </div>
+                <div id="today-sales-list" class="divide-y divide-gray-100"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== BARRA DE NAVEGACIÓN INFERIOR ==================== -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 z-40 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+        <div class="max-w-2xl mx-auto grid grid-cols-5 h-16">
+            <button onclick="navigateTo('home')" data-nav="home" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-gold-dark font-semibold">
+                <i class="ph-fill ph-house text-xl"></i>
+                <span class="text-[10px]">Inicio</span>
+            </button>
+            <button onclick="navigateTo('jobs')" data-nav="jobs" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-gray-500">
+                <i class="ph ph-clipboard-text text-xl"></i>
+                <span class="text-[10px]">Trabajos</span>
+            </button>
+            <button onclick="navigateTo('scan')" data-nav="scan" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-gray-500">
+                <div class="w-11 h-11 -mt-5 rounded-full bg-charcoal text-gold-light flex items-center justify-center shadow-lg border-2 border-white">
+                    <i class="ph ph-barcode text-2xl"></i>
+                </div>
+                <span class="text-[10px] mt-0.5">Escanear</span>
+            </button>
+            <button onclick="navigateTo('techs')" data-nav="techs" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-gray-500">
+                <i class="ph ph-users text-xl"></i>
+                <span class="text-[10px]">Talleres</span>
+            </button>
+            <button onclick="navigateTo('pos')" data-nav="pos" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-gray-500">
+                <i class="ph ph-chart-bar text-xl"></i>
+                <span class="text-[10px]">POS</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== MODAL: NUEVO TRABAJO ==================== -->
+    <div id="modal-new-job" class="fixed inset-0 bg-black/60 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto shadow-2xl fade-in">
+            <div class="sticky top-0 bg-white px-5 py-4 border-b border-gray-100 flex items-center justify-between z-10">
+                <div>
+                    <h3 class="font-serif text-lg font-bold text-charcoal">Nuevo Trabajo</h3>
+                    <p class="text-[11px] font-mono text-gold-dark font-semibold" id="nj-code-preview">ARM-1005</p>
+                </div>
+                <button onclick="closeModal('modal-new-job')" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-600">
+                    <i class="ph ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleCreateJob(event)" class="p-5 space-y-4">
+                <!-- Categoría -->
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="njCategory" value="Joyería" checked onchange="populateNewJobTechs()" class="peer sr-only">
+                        <div class="border-2 border-gray-200 peer-checked:border-gold peer-checked:bg-gold-soft rounded-2xl p-3 flex items-center justify-center gap-2 transition">
+                            <i class="ph ph-sketch-logo text-xl text-gold-dark"></i>
+                            <span class="text-sm font-semibold">Joyería</span>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="njCategory" value="Relojería" onchange="populateNewJobTechs()" class="peer sr-only">
+                        <div class="border-2 border-gray-200 peer-checked:border-gold peer-checked:bg-gold-soft rounded-2xl p-3 flex items-center justify-center gap-2 transition">
+                            <i class="ph ph-watch text-xl text-gold-dark"></i>
+                            <span class="text-sm font-semibold">Relojería</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Descripción del trabajo / pieza *</label>
+                    <textarea id="nj-desc" required rows="2" placeholder="Ej. Soldadura de cadena de oro 14k, o cambio de pila..."
+                        class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Nombre del cliente *</label>
+                        <input id="nj-client" type="text" required placeholder="Ej. Laura Mendoza"
+                            class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Celular WhatsApp (10 dígitos) *</label>
+                        <input id="nj-phone" type="tel" required maxlength="10" placeholder="6441234567"
+                            class="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold/40">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Joyero / Relojero asignado *</label>
+                        <select id="nj-tech" required class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-gold"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Fecha prometida de entrega *</label>
+                        <input id="nj-due" type="date" required class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-gold">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Precio Total $</label>
+                        <input id="nj-total" type="number" step="0.01" min="0" required oninput="updateNJBalance()" placeholder="0"
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-gold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Anticipo $</label>
+                        <input id="nj-deposit" type="number" step="0.01" min="0" value="0" oninput="updateNJBalance()"
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-gold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Saldo</label>
+                        <div id="nj-balance-view" class="w-full bg-ivory border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-charcoal">$0</div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Notas adicionales (opcional)</label>
+                    <input id="nj-notes" type="text" placeholder="Ej. Trae rayón en cristal, sin broche..."
+                        class="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-gold">
+                </div>
+
+                <button type="submit" class="w-full bg-charcoal hover:bg-black text-gold-light font-semibold py-3.5 rounded-2xl shadow-md flex items-center justify-center gap-2 text-sm transition">
+                    <i class="ph ph-barcode text-lg"></i> Guardar y Generar Código de Barras
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: DETALLE DEL TRABAJO Y CÓDIGO DE BARRAS ==================== -->
+    <div id="modal-detail" class="fixed inset-0 bg-black/65 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto shadow-2xl fade-in">
+            <div class="no-print sticky top-0 bg-white px-5 py-3.5 border-b border-gray-100 flex items-center justify-between z-10">
+                <span class="font-mono text-sm font-bold text-gold-dark" id="dt-header-code">ARM-1001</span>
+                <button onclick="closeModal('modal-detail')" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-600">
+                    <i class="ph ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Área Imprimible -->
+            <div id="print-ticket-content" class="p-5 space-y-3 bg-white">
+                <div class="text-center border-b border-dashed border-gray-300 pb-3">
+                    <h3 class="font-serif text-xl font-bold text-charcoal tracking-wide">ARMENTA</h3>
+                    <p class="text-[10px] uppercase tracking-widest text-gold-dark font-semibold">Joyería y Relojería</p>
+                    <div class="flex flex-col items-center justify-center mt-2">
+                        <div id="dt-qrcode" class="p-1.5 bg-white border border-gray-200 rounded-xl"></div>
+                        <span id="dt-qr-label" class="font-mono text-xs font-bold text-charcoal mt-1 tracking-wider"></span>
+                    </div>
+                </div>
+
+                <div class="text-sm space-y-1.5 border-b border-dashed border-gray-300 pb-3">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-gray-500">Categoría</span>
+                        <span id="dt-category" class="text-xs font-bold px-2 py-0.5 rounded-md bg-gold-soft text-gold-dark"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-xs text-gray-500">Cliente</span>
+                        <span id="dt-client" class="text-xs font-bold text-charcoal"></span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-xs text-gray-500">Celular</span>
+                        <span id="dt-phone" class="text-xs font-medium text-charcoal"></span>
+                    </div>
+                    <div class="pt-1">
+                        <span class="text-[11px] text-gray-500 block">Trabajo / Pieza</span>
+                        <p id="dt-desc" class="text-xs font-semibold text-charcoal"></p>
+                    </div>
+                    <p id="dt-notes-wrap" class="text-[11px] text-gray-500 italic hidden"></p>
+                    <div class="flex justify-between pt-1">
+                        <span class="text-xs text-gray-500">Entrega prometida</span>
+                        <span id="dt-due" class="text-xs font-bold text-charcoal"></span>
+                    </div>
+                </div>
+
+                <!-- Totales -->
+                <div class="grid grid-cols-3 gap-2 text-center bg-ivory rounded-2xl p-3 border border-gray-200/60">
+                    <div>
+                        <p class="text-[10px] text-gray-500">Total</p>
+                        <p id="dt-total" class="text-sm font-bold text-charcoal">$0</p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] text-gray-500">Anticipo</p>
+                        <p id="dt-deposit" class="text-sm font-bold text-emerald-700">$0</p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] text-gray-500">Saldo</p>
+                        <p id="dt-balance" class="text-sm font-bold text-red-600">$0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles interactivos (no imprimibles) -->
+            <div class="no-print px-5 pb-5 space-y-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-500 mb-1">Cambiar Estatus</label>
+                        <select id="dt-status-select" onchange="updateCurrentJobStatus(this.value)" class="w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs font-semibold bg-white">
+                            <option value="Recibido">Recibido</option>
+                            <option value="En taller">En taller</option>
+                            <option value="Listo">Listo</option>
+                            <option value="Entregado">Entregado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-500 mb-1">Joyero / Relojero</label>
+                        <select id="dt-tech-select" onchange="updateCurrentJobTech(this.value)" class="w-full border border-gray-200 rounded-xl px-2.5 py-2 text-xs font-semibold bg-white"></select>
+                    </div>
+                </div>
+
+                <!-- Liquidar saldo restante -->
+                <button id="dt-btn-pay" onclick="payCurrentJobBalance()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition">
+                    <i class="ph ph-hand-coins text-lg"></i>
+                    <span id="dt-btn-pay-text">Liquidar Saldo Restante</span>
+                </button>
+
+                <!-- Botones de WhatsApp -->
+                <div class="grid grid-cols-1 gap-2">
+                    <button onclick="sendWhatsAppReceipt()" class="w-full bg-[#25D366] hover:bg-[#1fb858] text-white py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition">
+                        <i class="ph-fill ph-whatsapp-logo text-lg"></i> WhatsApp: Comprobante al recibir
+                    </button>
+                    <button onclick="sendWhatsAppReady()" class="w-full bg-charcoal hover:bg-black text-gold-light py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition">
+                        <i class="ph-fill ph-whatsapp-logo text-lg"></i> WhatsApp: Aviso de listo / entregado
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button onclick="window.print()" class="bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+                        <i class="ph ph-printer text-base"></i> Imprimir Ticket
+                    </button>
+                    <button onclick="closeModal('modal-detail')" class="bg-gray-100 hover:bg-gray-200 text-gray-600 py-2.5 rounded-xl text-xs font-semibold">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== LÓGICA JAVASCRIPT ==================== -->
+    <script>
+        const STORAGE_KEY = 'armenta_pos_data_v1';
+
+        let state = {
+            jobs: [],
+            techs: [],
+            sales: [],
+            counter: 1004,
+            filters: { category: 'Todos', status: 'Todos', tech: 'Todos' }
+        };
+
+        let activeJobId = null;
+        let qrScanner = null;
+
+        // Helpers
+        const todayISO = () => new Date().toISOString().split('T')[0];
+        const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const moneyShort = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { maximumFractionDigits: 0 });
+
+        function toast(msg, type = 'success') {
+            const box = document.getElementById('toast-container');
+            const bg = type === 'error' ? 'bg-red-600 text-white' : type === 'info' ? 'bg-charcoal text-gold-light' : 'bg-emerald-600 text-white';
+            const el = document.createElement('div');
+            el.className = `${bg} px-4 py-2.5 rounded-2xl shadow-lg text-xs font-semibold flex items-center justify-center gap-2 fade-in`;
+            el.innerHTML = `<i class="ph ${type === 'error' ? 'ph-warning-circle' : 'ph-check-circle'} text-base"></i><span>${msg}</span>`;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 3000);
+        }
+
+        function openModal(id) {
+            const m = document.getElementById(id);
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+        function closeModal(id) {
+            const m = document.getElementById(id);
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        // Datos iniciales realistas (solo si localStorage está vacío)
+        function seedData() {
+            const today = todayISO();
+            const d = (offset) => new Date(Date.now() + offset * 86400000).toISOString().split('T')[0];
+
+            return {
+                counter: 1004,
+                techs: [
+                    { id: 't1', name: 'Don Roberto (Relojero)', category: 'Relojería', phone: '6441112233' },
+                    { id: 't2', name: 'Taller Oro Fino (Carlos)', category: 'Joyería', phone: '6442223344' },
+                    { id: 't3', name: 'Maestro Luis', category: 'Joyería', phone: '6443334455' }
+                ],
+                jobs: [
+                    {
+                        id: 'ARM-1001',
+                        category: 'Relojería',
+                        desc: 'Cambio de pila, empaque y prueba de hermeticidad reloj Citizen Eco-Drive.',
+                        client: 'Alejandro Morales',
+                        phone: '6441239876',
+                        techId: 't1',
+                        total: 450,
+                        deposit: 200,
+                        dueDate: d(1),
+                        notes: 'Rayón leve en bisel.',
+                        status: 'Listo',
+                        createdAt: d(-1)
+                    },
+                    {
+                        id: 'ARM-1002',
+                        category: 'Joyería',
+                        desc: 'Soldadura de cadena de oro 14k y pulido general.',
+                        client: 'Sofía Mendívil',
+                        phone: '6442345678',
+                        techId: 't2',
+                        total: 850,
+                        deposit: 400,
+                        dueDate: today,
+                        notes: '',
+                        status: 'En taller',
+                        createdAt: d(-1)
+                    },
+                    {
+                        id: 'ARM-1003',
+                        category: 'Relojería',
+                        desc: 'Servicio completo y cambio de cristal reloj Seiko automático.',
+                        client: 'Ricardo Félix',
+                        phone: '6443456789',
+                        techId: 't1',
+                        total: 1600,
+                        deposit: 500,
+                        dueDate: d(2),
+                        notes: 'Cliente pidió conservar el cristal viejo.',
+                        status: 'Recibido',
+                        createdAt: today
+                    },
+                    {
+                        id: 'ARM-1004',
+                        category: 'Joyería',
+                        desc: 'Ajuste de talla de anillo de compromiso (subir 1.5 números).',
+                        client: 'Valeria Soto',
+                        phone: '6445556677',
+                        techId: 't3',
+                        total: 1200,
+                        deposit: 1200,
+                        dueDate: today,
+                        notes: '',
+                        status: 'Entregado',
+                        createdAt: d(-2)
+                    }
+                ],
+                sales: [
+                    { id: 's1', date: today, concept: 'Pila Renata 377', category: 'Relojería', amount: 120, method: 'Efectivo' },
+                    { id: 's2', date: today, concept: 'Anticipo ARM-1003 (Ricardo Félix)', category: 'Relojería', amount: 500, method: 'Transferencia' },
+                    { id: 's3', date: d(-1), concept: 'Anticipo ARM-1002 (Sofía Mendívil)', category: 'Joyería', amount: 400, method: 'Tarjeta' },
+                    { id: 's4', date: d(-2), concept: 'Liquidación ARM-1004 (Valeria Soto)', category: 'Joyería', amount: 1200, method: 'Transferencia' },
+                    { id: 's5', date: d(-3), concept: 'Correa piel negra 20mm', category: 'Accesorio', amount: 250, method: 'Efectivo' }
+                ]
+            };
+        }
+
+        function loadState() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                const s = seedData();
+                state.jobs = s.jobs;
+                state.techs = s.techs;
+                state.sales = s.sales;
+                state.counter = s.counter;
+                saveState();
+            } else {
+                const parsed = JSON.parse(raw);
+                state.jobs = parsed.jobs || [];
+                state.techs = parsed.techs || [];
+                state.sales = parsed.sales || [];
+                state.counter = parsed.counter || 1000;
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                jobs: state.jobs,
+                techs: state.techs,
+                sales: state.sales,
+                counter: state.counter
+            }));
+        }
+
+        function getTechName(id) {
+            const t = state.techs.find(x => x.id === id);
+            return t ? t.name : 'Sin asignar';
+        }
+
+        function statusBadge(status) {
+            const map = {
+                'Recibido': 'bg-gray-100 text-gray-700',
+                'En taller': 'bg-blue-50 text-blue-700 border border-blue-200/60',
+                'Listo': 'bg-gold-soft text-gold-dark border border-gold/30',
+                'Entregado': 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+            };
+            return `<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${map[status] || map['Recibido']}">${status}</span>`;
+        }
+
+        // Navegación
+        function navigateTo(view) {
+            if (view !== 'scan') stopScanner();
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.nav === view;
+                btn.classList.toggle('text-gold-dark', active);
+                btn.classList.toggle('font-semibold', active);
+                btn.classList.toggle('text-gray-500', !active);
+            });
+
+            renderAll();
+        }
+
+        function goToQuickSale() {
+            navigateTo('pos');
+            setTimeout(() => {
+                const input = document.getElementById('sale-concept');
+                if (input) {
+                    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    input.focus();
+                }
+            }, 100);
+        }
+
+        // ==================== RENDER: INICIO ====================
+        function renderHome() {
+            const opts = { weekday: 'long', day: 'numeric', month: 'long' };
+            document.getElementById('home-date-label').textContent = new Date().toLocaleDateString('es-MX', opts);
+
+            const today = todayISO();
+            const activeJobs = state.jobs.filter(j => j.status !== 'Entregado').length;
+            const readyJobs = state.jobs.filter(j => j.status === 'Listo').length;
+            const workshopJobs = state.jobs.filter(j => j.status === 'En taller').length;
+            const salesToday = state.sales.filter(s => s.date === today).reduce((a, b) => a + Number(b.amount), 0);
+
+            document.getElementById('kpi-active').textContent = activeJobs;
+            document.getElementById('kpi-ready').textContent = readyJobs;
+            document.getElementById('kpi-workshop').textContent = workshopJobs;
+            document.getElementById('kpi-sales-today').textContent = moneyShort(salesToday);
+
+            const recent = [...state.jobs].slice(0, 3);
+            document.getElementById('home-recent-jobs').innerHTML = recent.length
+                ? recent.map(jobCardHTML).join('')
+                : `<p class="text-xs text-gray-400 text-center py-6 bg-white rounded-2xl border border-gray-200">No hay trabajos registrados aún.</p>`;
+        }
+
+        // ==================== RENDER: TRABAJOS ====================
+        function setJobFilter(key, val) {
+            state.filters[key] = val;
+            if (key === 'category') {
+                document.querySelectorAll('.job-cat-chip').forEach(btn => {
+                    const active = btn.dataset.cat === val;
+                    btn.className = active
+                        ? 'job-cat-chip px-4 py-1.5 rounded-full text-xs font-semibold bg-charcoal text-white shrink-0 flex items-center gap-1 transition'
+                        : 'job-cat-chip px-4 py-1.5 rounded-full text-xs font-medium bg-white border border-gray-200 text-gray-700 shrink-0 flex items-center gap-1 transition';
+                });
+            }
+            if (key === 'status') document.getElementById('jobs-filter-status').value = val;
+            if (key === 'tech') document.getElementById('jobs-filter-tech').value = val;
+            renderJobs();
+        }
+
+        function jobCardHTML(j) {
+            const balance = Math.max(0, Number(j.total) - Number(j.deposit));
+            const icon = j.category === 'Relojería' ? 'ph-watch' : 'ph-sketch-logo';
+            return `
+            <div onclick="openJobDetail('${j.id}')" class="bg-white rounded-2xl p-4 border border-gray-200/80 shadow-sm active:scale-[0.99] transition cursor-pointer space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <div class="w-9 h-9 rounded-xl bg-gold-soft text-gold-dark flex items-center justify-center shrink-0">
+                            <i class="ph ${icon} text-lg"></i>
+                        </div>
+                        <div>
+                            <p class="font-mono text-xs font-bold text-gold-dark">${j.id}</p>
+                            <p class="text-sm font-bold text-charcoal leading-tight">${j.client}</p>
+                        </div>
+                    </div>
+                    ${statusBadge(j.status)}
+                </div>
+                <p class="text-xs text-gray-600 line-clamp-2">${j.desc}</p>
+                <div class="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px]">
+                    <span class="text-gray-500 flex items-center gap-1"><i class="ph ph-user"></i> ${getTechName(j.techId)}</span>
+                    <span class="font-bold ${balance > 0 ? 'text-red-600' : 'text-emerald-700'}">
+                        ${balance > 0 ? 'Saldo: ' + moneyShort(balance) : 'Pagado'}
+                    </span>
+                </div>
+            </div>`;
+        }
+
+        function renderJobs() {
+            const q = (document.getElementById('jobs-search').value || '').toLowerCase().trim();
+            const techSelect = document.getElementById('jobs-filter-tech');
+            const prevTech = state.filters.tech;
+            techSelect.innerHTML = `<option value="Todos">Técnico: Todos</option>` +
+                state.techs.map(t => `<option value="${t.id}" ${t.id === prevTech ? 'selected' : ''}>${t.name}</option>`).join('');
+
+            const filtered = state.jobs.filter(j => {
+                if (state.filters.category !== 'Todos' && j.category !== state.filters.category) return false;
+                if (state.filters.status !== 'Todos' && j.status !== state.filters.status) return false;
+                if (state.filters.tech !== 'Todos' && j.techId !== state.filters.tech) return false;
+                if (q && !(j.id.toLowerCase().includes(q) || j.client.toLowerCase().includes(q) || j.phone.includes(q) || j.desc.toLowerCase().includes(q))) return false;
+                return true;
+            });
+
+            document.getElementById('jobs-list').innerHTML = filtered.length
+                ? filtered.map(jobCardHTML).join('')
+                : `<p class="text-xs text-gray-400 text-center py-8 bg-white rounded-2xl border border-gray-200">No se encontraron trabajos con estos filtros.</p>`;
+        }
+
+        // ==================== NUEVO TRABAJO ====================
+        function openNewJobModal() {
+            document.getElementById('nj-code-preview').textContent = `ARM-${state.counter + 1}`;
+            document.getElementById('nj-due').value = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            document.getElementById('nj-desc').value = '';
+            document.getElementById('nj-client').value = '';
+            document.getElementById('nj-phone').value = '';
+            document.getElementById('nj-total').value = '';
+            document.getElementById('nj-deposit').value = '0';
+            document.getElementById('nj-notes').value = '';
+            updateNJBalance();
+            populateNewJobTechs();
+            openModal('modal-new-job');
+        }
+
+        function populateNewJobTechs() {
+            const cat = document.querySelector('input[name="njCategory"]:checked').value;
+            const sel = document.getElementById('nj-tech');
+            const sorted = [...state.techs].sort((a, b) => (b.category === cat) - (a.category === cat));
+            sel.innerHTML = sorted.map(t => `<option value="${t.id}">${t.name} (${t.category})</option>`).join('');
+        }
+
+        function updateNJBalance() {
+            const total = parseFloat(document.getElementById('nj-total').value) || 0;
+            const dep = parseFloat(document.getElementById('nj-deposit').value) || 0;
+            document.getElementById('nj-balance-view').textContent = moneyShort(Math.max(0, total - dep));
+        }
+
+        function handleCreateJob(e) {
+            e.preventDefault();
+            state.counter++;
+            const id = `ARM-${state.counter}`;
+            const category = document.querySelector('input[name="njCategory"]:checked').value;
+            const total = parseFloat(document.getElementById('nj-total').value) || 0;
+            const deposit = parseFloat(document.getElementById('nj-deposit').value) || 0;
+            const client = document.getElementById('nj-client').value.trim();
+
+            const newJob = {
+                id,
+                category,
+                desc: document.getElementById('nj-desc').value.trim(),
+                client,
+                phone: document.getElementById('nj-phone').value.trim(),
+                techId: document.getElementById('nj-tech').value,
+                total,
+                deposit,
+                dueDate: document.getElementById('nj-due').value,
+                notes: document.getElementById('nj-notes').value.trim(),
+                status: 'Recibido',
+                createdAt: todayISO()
+            };
+
+            state.jobs.unshift(newJob);
+
+            // Si dejó anticipo, se suma automáticamente a las ventas del día
+            if (deposit > 0) {
+                state.sales.unshift({
+                    id: 's' + Date.now(),
+                    date: todayISO(),
+                    concept: `Anticipo ${id} (${client})`,
+                    category,
+                    amount: deposit,
+                    method: 'Efectivo'
+                });
+            }
+
+            saveState();
+            closeModal('modal-new-job');
+            renderAll();
+            toast(`Trabajo ${id} guardado correctamente`);
+            openJobDetail(id);
+        }
+
+        // ==================== DETALLE DE TRABAJO Y CÓDIGO DE BARRAS ====================
+        function openJobDetail(jobId) {
+            const j = state.jobs.find(x => x.id === jobId);
+            if (!j) return;
+            activeJobId = jobId;
+
+            const balance = Math.max(0, Number(j.total) - Number(j.deposit));
+            document.getElementById('dt-header-code').textContent = j.id;
+            document.getElementById('dt-category').textContent = j.category;
+            document.getElementById('dt-client').textContent = j.client;
+            document.getElementById('dt-phone').textContent = j.phone;
+            document.getElementById('dt-desc').textContent = j.desc;
+            document.getElementById('dt-due').textContent = j.dueDate;
+            document.getElementById('dt-total').textContent = moneyShort(j.total);
+            document.getElementById('dt-deposit').textContent = moneyShort(j.deposit);
+            document.getElementById('dt-balance').textContent = moneyShort(balance);
+
+            const notesEl = document.getElementById('dt-notes-wrap');
+            if (j.notes) {
+                notesEl.textContent = `Nota: ${j.notes}`;
+                notesEl.classList.remove('hidden');
+            } else {
+                notesEl.classList.add('hidden');
+            }
+
+            document.getElementById('dt-status-select').value = j.status;
+            const techSel = document.getElementById('dt-tech-select');
+            techSel.innerHTML = state.techs.map(t => `<option value="${t.id}" ${t.id === j.techId ? 'selected' : ''}>${t.name}</option>`).join('');
+
+            const payBtn = document.getElementById('dt-btn-pay');
+            if (balance > 0) {
+                payBtn.classList.remove('hidden');
+                document.getElementById('dt-btn-pay-text').textContent = `Liquidar Saldo (${money(balance)})`;
+            } else {
+                payBtn.classList.add('hidden');
+            }
+
+            // Generar código QR real con enlace directo a este trabajo
+            const qrContainer = document.getElementById('dt-qrcode');
+            qrContainer.innerHTML = '';
+            document.getElementById('dt-qr-label').textContent = j.id;
+            const baseUrl = window.location.origin.startsWith('http')
+                ? (window.location.origin + window.location.pathname)
+                : 'https://enchanting-mousse-e1229e.netlify.app/';
+            const qrUrl = `${baseUrl}?job=${encodeURIComponent(j.id)}`;
+            try {
+                new QRCode(qrContainer, {
+                    text: qrUrl,
+                    width: 128,
+                    height: 128,
+                    colorDark: "#1E1E1E",
+                    colorLight: "#FFFFFF",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } catch (err) {
+                console.error("Error QRCode:", err);
+            }
+
+            openModal('modal-detail');
+        }
+
+        function updateCurrentJobStatus(newStatus) {
+            const j = state.jobs.find(x => x.id === activeJobId);
+            if (!j) return;
+            j.status = newStatus;
+            saveState();
+            renderAll();
+            toast(`Estatus actualizado a "${newStatus}"`, 'info');
+        }
+
+        function updateCurrentJobTech(newTechId) {
+            const j = state.jobs.find(x => x.id === activeJobId);
+            if (!j) return;
+            j.techId = newTechId;
+            saveState();
+            renderAll();
+            toast(`Reasignado a ${getTechName(newTechId)}`, 'info');
+        }
+
+        function payCurrentJobBalance() {
+            const j = state.jobs.find(x => x.id === activeJobId);
+            if (!j) return;
+            const balance = Math.max(0, Number(j.total) - Number(j.deposit));
+            if (balance <= 0) return;
+
+            j.deposit = j.total;
+            j.status = 'Entregado';
+
+            state.sales.unshift({
+                id: 's' + Date.now(),
+                date: todayISO(),
+                concept: `Liquidación ${j.id} (${j.client})`,
+                category: j.category,
+                amount: balance,
+                method: 'Efectivo'
+            });
+
+            saveState();
+            renderAll();
+            toast(`Pago de ${money(balance)} registrado en ventas de hoy`);
+            openJobDetail(j.id);
+        }
+
+        // ==================== WHATSAPP ====================
+        function cleanPhoneMX(phone) {
+            const digits = (phone || '').replace(/\D/g, '');
+            return digits.length === 10 ? '52' + digits : digits;
+        }
+
+        function sendWhatsAppReceipt() {
+            const j = state.jobs.find(x => x.id === activeJobId);
+            if (!j) return;
+            const balance = Math.max(0, Number(j.total) - Number(j.deposit));
+            const msg = `✨ *JOYERÍA Y RELOJERÍA ARMENTA* ✨\n\n` +
+                `Hola *${j.client}*, confirmamos la recepción de tu trabajo:\n` +
+                `🔖 *Código:* ${j.id}\n` +
+                `📌 *Categoría:* ${j.category}\n` +
+                `📝 *Descripción:* ${j.desc}\n` +
+                `📅 *Entrega estimada:* ${j.dueDate}\n\n` +
+                `💰 *Total:* ${money(j.total)}\n` +
+                `✅ *Anticipo:* ${money(j.deposit)}\n` +
+                `💵 *Saldo pendiente:* ${money(balance)}\n\n` +
+                `Presenta tu código *${j.id}* al recoger. ¡Gracias por tu preferencia!`;
+            window.open(`https://wa.me/${cleanPhoneMX(j.phone)}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        function sendWhatsAppReady() {
+            const j = state.jobs.find(x => x.id === activeJobId);
+            if (!j) return;
+            const balance = Math.max(0, Number(j.total) - Number(j.deposit));
+            let msg = '';
+            if (j.status === 'Entregado' && balance === 0) {
+                msg = `✨ *JOYERÍA Y RELOJERÍA ARMENTA* ✨\n\nHola *${j.client}*, confirmamos que tu trabajo *${j.id}* (${j.desc}) ha sido *pagado y entregado*.\n\n¡Muchas gracias por tu compra y confianza!`;
+            } else {
+                msg = `✨ *JOYERÍA Y RELOJERÍA ARMENTA* ✨\n\n¡Hola *${j.client}*! Tu trabajo *${j.id}* (${j.desc}) ya está *LISTO para entrega*.\n\n💵 *Saldo pendiente:* ${money(balance)}\n\nTe esperamos en sucursal. ¡Gracias!`;
+            }
+            window.open(`https://wa.me/${cleanPhoneMX(j.phone)}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        // ==================== ESCÁNER DE CÓDIGO DE BARRAS ====================
+        function renderScanChips() {
+            const box = document.getElementById('scan-quick-chips');
+            box.innerHTML = state.jobs.slice(0, 6).map(j =>
+                `<button onclick="lookupBarcode('${j.id}')" class="font-mono text-xs bg-ivory hover:bg-gold-soft border border-gray-200 px-3 py-1.5 rounded-xl font-semibold text-charcoal transition">${j.id}</button>`
+            ).join('');
+        }
+
+        function lookupBarcode(code) {
+            let clean = (code || '').trim();
+            if (!clean) return;
+            // Si el QR trae una URL (ej. .../?job=ARM-1001), extraer el código
+            if (clean.includes('job=')) {
+                try {
+                    const urlObj = new URL(clean);
+                    const paramJob = urlObj.searchParams.get('job');
+                    if (paramJob) clean = paramJob;
+                } catch (e) {
+                    const match = clean.match(/[?&]job=([^&]+)/i);
+                    if (match) clean = decodeURIComponent(match[1]);
+                }
+            }
+            clean = clean.toUpperCase();
+            const found = state.jobs.find(j => j.id.toUpperCase() === clean);
+            if (found) {
+                stopScanner();
+                openJobDetail(found.id);
+                document.getElementById('scan-manual-input').value = '';
+            } else {
+                toast(`No se encontró el código ${clean}`, 'error');
+            }
+        }
+
+        function startScanner() {
+            const errEl = document.getElementById('scan-error-msg');
+            errEl.classList.add('hidden');
+            try {
+                if (typeof Html5Qrcode === 'undefined') {
+                    errEl.textContent = "La librería del escáner no cargó. Recarga la página o usa 'Tomar Foto del QR'.";
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                if (!qrScanner) {
+                    qrScanner = new Html5Qrcode("qr-reader");
+                }
+                document.getElementById('btn-cam-start').classList.add('hidden');
+                document.getElementById('btn-cam-stop').classList.remove('hidden');
+
+                qrScanner.start(
+                    { facingMode: "environment" },
+                    { fps: 12, qrbox: { width: 220, height: 220 } },
+                    (decodedText) => {
+                        lookupBarcode(decodedText);
+                    },
+                    () => {}
+                ).catch(err => {
+                    document.getElementById('btn-cam-start').classList.remove('hidden');
+                    document.getElementById('btn-cam-stop').classList.add('hidden');
+                    errEl.textContent = "No se pudo abrir la cámara en vivo (" + (err && err.message ? err.message : "revisa permisos") + "). Usa el botón 'Tomar Foto del QR (iPhone)'.";
+                    errEl.classList.remove('hidden');
+                });
+            } catch (e) {
+                document.getElementById('btn-cam-start').classList.remove('hidden');
+                document.getElementById('btn-cam-stop').classList.add('hidden');
+                errEl.textContent = "Cámara en vivo no disponible aquí. Usa el botón 'Tomar Foto del QR (iPhone)' o escribe el código arriba.";
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function scanQRFromFile(input) {
+            const errEl = document.getElementById('scan-error-msg');
+            errEl.classList.add('hidden');
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+                if (typeof Html5Qrcode === 'undefined') {
+                    errEl.textContent = "No se pudo leer el QR. Recarga la página con internet.";
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                if (!qrScanner) {
+                    qrScanner = new Html5Qrcode("qr-reader");
+                }
+                qrScanner.scanFile(file, true)
+                    .then(decodedText => {
+                        lookupBarcode(decodedText);
+                    })
+                    .catch(() => {
+                        errEl.textContent = "No se detectó un código QR claro en la foto. Intenta acercarte un poco más.";
+                        errEl.classList.remove('hidden');
+                    })
+                    .finally(() => {
+                        input.value = '';
+                    });
+            } catch (e) {
+                errEl.textContent = "Error al leer la imagen del QR.";
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function stopScanner() {
+            if (qrScanner && qrScanner.isScanning) {
+                qrScanner.stop().then(() => {
+                    document.getElementById('btn-cam-start').classList.remove('hidden');
+                    document.getElementById('btn-cam-stop').classList.add('hidden');
+                }).catch(() => {});
+            } else {
+                document.getElementById('btn-cam-start').classList.remove('hidden');
+                document.getElementById('btn-cam-stop').classList.add('hidden');
+            }
+        }
+
+        // ==================== TALLERES / TÉCNICOS ====================
+        function handleAddTech(e) {
+            e.preventDefault();
+            const name = document.getElementById('tech-name').value.trim();
+            const phone = document.getElementById('tech-phone').value.trim();
+            const category = document.getElementById('tech-category').value;
+            if (!name) return;
+
+            state.techs.push({
+                id: 't' + Date.now(),
+                name,
+                phone,
+                category
+            });
+            saveState();
+            document.getElementById('tech-name').value = '';
+            document.getElementById('tech-phone').value = '';
+            renderAll();
+            toast(`Técnico "${name}" agregado`);
+        }
+
+        function viewTechJobs(techId) {
+            navigateTo('jobs');
+            setJobFilter('category', 'Todos');
+            setJobFilter('status', 'Todos');
+            setJobFilter('tech', techId);
+        }
+
+        function renderTechs() {
+            const box = document.getElementById('techs-list');
+            box.innerHTML = state.techs.map(t => {
+                const pendingCount = state.jobs.filter(j => j.techId === t.id && j.status !== 'Entregado').length;
+                const icon = t.category === 'Relojería' ? 'ph-watch' : 'ph-sketch-logo';
+                return `
+                <div class="bg-white rounded-2xl p-4 border border-gray-200/80 shadow-sm flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-gold-soft text-gold-dark flex items-center justify-center shrink-0">
+                            <i class="ph ${icon} text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-charcoal">${t.name}</p>
+                            <p class="text-xs text-gray-500">${t.category}${t.phone ? ' · ' + t.phone : ''}</p>
+                        </div>
+                    </div>
+                    <button onclick="viewTechJobs('${t.id}')" class="bg-ivory hover:bg-gold-soft border border-gray-200 px-3 py-2 rounded-xl text-center transition shrink-0">
+                        <p class="text-base font-bold text-charcoal leading-none">${pendingCount}</p>
+                        <p class="text-[10px] text-gray-500 font-medium mt-0.5">pendientes</p>
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        // ==================== POS & REPORTES SEMANALES ====================
+        function fillSale(concept, cat, amount) {
+            document.getElementById('sale-concept').value = concept;
+            document.getElementById('sale-cat').value = cat;
+            document.getElementById('sale-amount').value = amount;
+        }
+
+        function handleQuickSale(e) {
+            e.preventDefault();
+            const concept = document.getElementById('sale-concept').value.trim();
+            const category = document.getElementById('sale-cat').value;
+            const amount = parseFloat(document.getElementById('sale-amount').value) || 0;
+            const method = document.getElementById('sale-method').value;
+
+            state.sales.unshift({
+                id: 's' + Date.now(),
+                date: todayISO(),
+                concept,
+                category,
+                amount,
+                method
+            });
+
+            saveState();
+            document.getElementById('sale-concept').value = '';
+            document.getElementById('sale-amount').value = '';
+            renderAll();
+            toast(`Venta de ${money(amount)} registrada`);
+        }
+
+        function renderPOS() {
+            const today = todayISO();
+            const todaySales = state.sales.filter(s => s.date === today);
+            const todayTotal = todaySales.reduce((a, b) => a + Number(b.amount), 0);
+
+            document.getElementById('pos-today-badge').textContent = money(todayTotal);
+            document.getElementById('today-sales-list').innerHTML = todaySales.length
+                ? todaySales.map(s => `
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-xs font-semibold text-charcoal">${s.concept}</p>
+                            <p class="text-[11px] text-gray-400">${s.category} · ${s.method}</p>
+                        </div>
+                        <span class="text-sm font-bold text-emerald-700">${money(s.amount)}</span>
+                    </div>`).join('')
+                : `<p class="text-xs text-gray-400 text-center py-4">Aún no hay ventas hoy.</p>`;
+
+            // Últimos 7 días
+            const days = [];
+            for (let i = 6; i >= 0; i--) {
+                const dt = new Date(Date.now() - i * 86400000);
+                days.push({
+                    iso: dt.toISOString().split('T')[0],
+                    label: dt.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' }),
+                    total: 0
+                });
+            }
+            const daySet = new Set(days.map(d => d.iso));
+            let weekTotal = 0, catJ = 0, catR = 0, catA = 0;
+
+            state.sales.forEach(s => {
+                if (daySet.has(s.date)) {
+                    const amt = Number(s.amount);
+                    weekTotal += amt;
+                    if (s.category === 'Joyería') catJ += amt;
+                    else if (s.category === 'Relojería') catR += amt;
+                    else catA += amt;
+                    const found = days.find(d => d.iso === s.date);
+                    if (found) found.total += amt;
+                }
+            });
+
+            document.getElementById('rep-week-total').textContent = money(weekTotal);
+            document.getElementById('rep-cat-joyeria').textContent = moneyShort(catJ);
+            document.getElementById('rep-cat-relojeria').textContent = moneyShort(catR);
+            document.getElementById('rep-cat-accesorio').textContent = moneyShort(catA);
+
+            const maxVal = Math.max(1, ...days.map(d => d.total));
+            document.getElementById('rep-daily-chart').innerHTML = days.map(d => {
+                const pct = Math.round((d.total / maxVal) * 100);
+                return `
+                <div class="flex items-center gap-2 text-[11px]">
+                    <span class="w-14 text-gray-300 capitalize shrink-0">${d.label}</span>
+                    <div class="flex-1 bg-white/10 rounded-full h-2.5 overflow-hidden">
+                        <div class="bg-gold-light h-full rounded-full" style="width:${pct}%"></div>
+                    </div>
+                    <span class="w-16 text-right font-semibold text-white shrink-0">${moneyShort(d.total)}</span>
+                </div>`;
+            }).join('');
+        }
+
+        function exportToCSV() {
+            let csv = "Tipo,Fecha,Codigo/ID,Categoria,Concepto/Descripcion,Cliente/Metodo,Monto/Total\n";
+            state.sales.forEach(s => {
+                csv += `Venta,${s.date},${s.id},${s.category},"${s.concept.replace(/"/g, '""')}",${s.method},${s.amount}\n`;
+            });
+            state.jobs.forEach(j => {
+                csv += `Trabajo,${j.createdAt},${j.id},${j.category},"${j.desc.replace(/"/g, '""')}","${j.client} (${j.status})",${j.total}\n`;
+            });
+
+            const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ARMENTA_Reporte_${todayISO()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast('Reporte CSV descargado');
+        }
+
+        function downloadPOS() {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'armenta_pos.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            toast('Descargando armenta_pos.html...');
+        }
+
+        // ==================== INICIALIZACIÓN ====================
+        function renderAll() {
+            renderHome();
+            renderJobs();
+            renderScanChips();
+            renderTechs();
+            renderPOS();
+        }
+
+        window.onload = function () {
+            loadState();
+            renderAll();
+            // Si se abrió la app desde un QR con ?job=ARM-XXXX, abrir ese trabajo directo
+            const params = new URLSearchParams(window.location.search);
+            const jobFromUrl = params.get('job');
+            if (jobFromUrl) {
+                const target = jobFromUrl.trim().toUpperCase();
+                if (state.jobs.some(j => j.id.toUpperCase() === target)) {
+                    openJobDetail(target);
+                } else {
+                    toast(`No se encontró el trabajo ${target}`, 'error');
+                }
+            }
+        };
+    </script>
+</body>
+</html>
