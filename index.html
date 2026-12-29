@@ -68,6 +68,30 @@
         /* Safe area for notched phones */
         .pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 
+        /* Modo Ticket Público (Solo lectura al escanear QR) */
+        body.ticket-only-mode {
+            padding-bottom: 0 !important;
+            background-color: #1E1E1E;
+        }
+        body.ticket-only-mode header,
+        body.ticket-only-mode main,
+        body.ticket-only-mode nav,
+        body.ticket-only-mode #modal-detail .no-print {
+            display: none !important;
+        }
+        body.ticket-only-mode #modal-detail {
+            background: #1E1E1E !important;
+            align-items: center !important;
+            padding: 1rem !important;
+        }
+        body.ticket-only-mode #modal-detail > div {
+            border-radius: 1.5rem !important;
+            max-height: 95vh !important;
+        }
+        body.ticket-only-mode #ticket-readonly-badge {
+            display: block !important;
+        }
+
         /* Print Styles for Ticket */
         @media print {
             body * { visibility: hidden; }
@@ -564,7 +588,7 @@
                 </button>
             </div>
 
-            <!-- Área Imprimible -->
+            <!-- Área Imprimible (también se muestra sola en Modo Ticket Público) -->
             <div id="print-ticket-content" class="p-5 space-y-3 bg-white">
                 <div class="text-center border-b border-dashed border-gray-300 pb-3">
                     <h3 class="font-serif text-xl font-bold text-charcoal tracking-wide">ARMENTA</h3>
@@ -576,6 +600,10 @@
                 </div>
 
                 <div class="text-sm space-y-1.5 border-b border-dashed border-gray-300 pb-3">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-gray-500">Estatus</span>
+                        <span id="dt-status-badge-view"></span>
+                    </div>
                     <div class="flex justify-between items-center">
                         <span class="text-xs text-gray-500">Categoría</span>
                         <span id="dt-category" class="text-xs font-bold px-2 py-0.5 rounded-md bg-gold-soft text-gold-dark"></span>
@@ -614,9 +642,14 @@
                         <p id="dt-balance" class="text-sm font-bold text-red-600">$0</p>
                     </div>
                 </div>
+
+                <!-- Aviso visible solo en modo ticket público (QR) -->
+                <p id="ticket-readonly-badge" class="hidden text-center text-[10px] text-gray-400 pt-2">
+                    Comprobante digital de solo lectura · Joyería y Relojería ARMENTA
+                </p>
             </div>
 
-            <!-- Controles interactivos (no imprimibles) -->
+            <!-- Controles interactivos (no imprimibles ni visibles en QR) -->
             <div class="no-print px-5 pb-5 space-y-3">
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
@@ -698,6 +731,8 @@
             m.classList.add('flex');
         }
         function closeModal(id) {
+            // En modo ticket público (al escanear QR), no permitir cerrar el ticket para no exponer la app
+            if (document.body.classList.contains('ticket-only-mode')) return;
             const m = document.getElementById(id);
             m.classList.add('hidden');
             m.classList.remove('flex');
@@ -1018,6 +1053,7 @@
 
             const balance = Math.max(0, Number(j.total) - Number(j.deposit));
             document.getElementById('dt-header-code').textContent = j.id;
+            document.getElementById('dt-status-badge-view').innerHTML = statusBadge(j.status);
             document.getElementById('dt-category').textContent = j.category;
             document.getElementById('dt-client').textContent = j.client;
             document.getElementById('dt-phone').textContent = j.phone;
@@ -1053,7 +1089,7 @@
             document.getElementById('dt-qr-label').textContent = j.id;
             const baseUrl = window.location.origin.startsWith('http')
                 ? (window.location.origin + window.location.pathname)
-                : 'https://enchanting-mousse-e1229e.netlify.app/';
+                : 'https://oscarvegar1android-lang.github.io/armenta/';
             const qrUrl = `${baseUrl}?job=${encodeURIComponent(j.id)}`;
             try {
                 new QRCode(qrContainer, {
@@ -1075,6 +1111,7 @@
             const j = state.jobs.find(x => x.id === activeJobId);
             if (!j) return;
             j.status = newStatus;
+            document.getElementById('dt-status-badge-view').innerHTML = statusBadge(newStatus);
             saveState();
             renderAll();
             toast(`Estatus actualizado a "${newStatus}"`, 'info');
@@ -1449,12 +1486,13 @@
         window.onload = function () {
             loadState();
             renderAll();
-            // Si se abrió la app desde un QR con ?job=ARM-XXXX, abrir ese trabajo directo
+            // Si se abrió la app desde un QR con ?job=ARM-XXXX, activar Modo Ticket Público (solo lectura)
             const params = new URLSearchParams(window.location.search);
             const jobFromUrl = params.get('job');
             if (jobFromUrl) {
                 const target = jobFromUrl.trim().toUpperCase();
                 if (state.jobs.some(j => j.id.toUpperCase() === target)) {
+                    document.body.classList.add('ticket-only-mode');
                     openJobDetail(target);
                 } else {
                     toast(`No se encontró el trabajo ${target}`, 'error');
