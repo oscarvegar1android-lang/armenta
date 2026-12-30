@@ -1070,27 +1070,27 @@
             } else {
                 notesEl.classList.add('hidden');
             }
-
-            document.getElementById('dt-status-select').value = j.status;
-            const techSel = document.getElementById('dt-tech-select');
-            techSel.innerHTML = state.techs.map(t => `<option value="${t.id}" ${t.id === j.techId ? 'selected' : ''}>${t.name}</option>`).join('');
-
-            const payBtn = document.getElementById('dt-btn-pay');
-            if (balance > 0) {
-                payBtn.classList.remove('hidden');
-                document.getElementById('dt-btn-pay-text').textContent = `Liquidar Saldo (${money(balance)})`;
-            } else {
-                payBtn.classList.add('hidden');
-            }
-
-            // Generar código QR real con enlace directo a este trabajo
+            // Generar código QR real con enlace directo + datos del ticket (funciona en cualquier celular)
             const qrContainer = document.getElementById('dt-qrcode');
             qrContainer.innerHTML = '';
             document.getElementById('dt-qr-label').textContent = j.id;
             const baseUrl = window.location.origin.startsWith('http')
                 ? (window.location.origin + window.location.pathname)
                 : 'https://oscarvegar1android-lang.github.io/armenta/';
-            const qrUrl = `${baseUrl}?job=${encodeURIComponent(j.id)}`;
+            const ticketPayload = {
+                id: j.id,
+                category: j.category,
+                desc: j.desc,
+                client: j.client,
+                phone: j.phone,
+                total: j.total,
+                deposit: j.deposit,
+                dueDate: j.dueDate,
+                notes: j.notes || '',
+                status: j.status
+            };
+            const encodedData = btoa(unescape(encodeURIComponent(JSON.stringify(ticketPayload))));
+            const qrUrl = `${baseUrl}?job=${encodeURIComponent(j.id)}&d=${encodeURIComponent(encodedData)}`;
             try {
                 new QRCode(qrContainer, {
                     text: qrUrl,
@@ -1098,7 +1098,7 @@
                     height: 128,
                     colorDark: "#1E1E1E",
                     colorLight: "#FFFFFF",
-                    correctLevel: QRCode.CorrectLevel.M
+                    correctLevel: QRCode.CorrectLevel.L
                 });
             } catch (err) {
                 console.error("Error QRCode:", err);
@@ -1486,13 +1486,34 @@
         window.onload = function () {
             loadState();
             renderAll();
-            // Si se abrió la app desde un QR con ?job=ARM-XXXX, activar Modo Ticket Público (solo lectura)
+            // Si se abrió la app desde un QR con ?job=ARM-XXXX, activar siempre Modo Ticket Público (solo lectura)
             const params = new URLSearchParams(window.location.search);
             const jobFromUrl = params.get('job');
+            const dataFromUrl = params.get('d');
             if (jobFromUrl) {
                 const target = jobFromUrl.trim().toUpperCase();
+                document.body.classList.add('ticket-only-mode');
+
+                // Si el QR trae los datos embebidos, usarlos (funciona en cualquier celular aunque no tenga localStorage)
+                if (dataFromUrl) {
+                    try {
+                        const decoded = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(dataFromUrl)))));
+                        if (decoded && decoded.id) {
+                            const existingIdx = state.jobs.findIndex(j => j.id.toUpperCase() === decoded.id.toUpperCase());
+                            if (existingIdx === -1) {
+                                state.jobs.unshift(decoded);
+                            } else {
+                                state.jobs[existingIdx] = { ...state.jobs[existingIdx], ...decoded };
+                            }
+                            openJobDetail(decoded.id);
+                            return;
+                        }
+                    } catch (err) {
+                        console.error("Error leyendo datos del QR:", err);
+                    }
+                }
+
                 if (state.jobs.some(j => j.id.toUpperCase() === target)) {
-                    document.body.classList.add('ticket-only-mode');
                     openJobDetail(target);
                 } else {
                     toast(`No se encontró el trabajo ${target}`, 'error');
